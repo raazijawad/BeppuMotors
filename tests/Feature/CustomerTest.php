@@ -204,6 +204,66 @@ class CustomerTest extends TestCase
         ]);
     }
 
+    public function test_editing_the_bill_start_number_keeps_old_invoices_and_continues_from_the_new_start()
+    {
+        $user = User::factory()->create();
+        $customer = $user->customers()->create([
+            'name' => 'Tanaka Auto',
+            'bill_prefix' => 'TT003',
+        ]);
+        $stocks = collect(['Corolla', 'Civic', 'Prius'])
+            ->map(fn ($name) => $user->stocks()->create(['name' => $name]));
+
+        foreach (['TT003', 'TT004', 'TT005'] as $index => $billNumber) {
+            $customer->invoices()->create([
+                'user_id' => $user->id,
+                'stock_id' => $stocks[$index]->id,
+                'amount' => 100,
+                'date' => '2026-10-01',
+                'sale_id' => "old-sale-{$index}",
+                'bill_number' => $billNumber,
+            ]);
+        }
+
+        $this->actingAs($user);
+
+        $this->put(route('customers.update', $customer), [
+            'name' => 'Tanaka Auto',
+            'bill_prefix' => 'TT008',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('invoices', [
+            'customer_id' => $customer->id,
+            'bill_number' => 'TT003',
+        ]);
+        $this->assertDatabaseHas('invoices', [
+            'customer_id' => $customer->id,
+            'bill_number' => 'TT004',
+        ]);
+        $this->assertDatabaseHas('invoices', [
+            'customer_id' => $customer->id,
+            'bill_number' => 'TT005',
+        ]);
+
+        $this->post(route('customers.invoices.store', $customer), [
+            'lines' => [['stock_id' => $stocks[0]->id, 'amount' => 100]],
+            'date' => '2026-10-06',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('invoices', [
+            'customer_id' => $customer->id,
+            'bill_number' => 'TT008',
+        ]);
+
+        $this->post(route('customers.invoices.store', $customer), [
+            'lines' => [['stock_id' => $stocks[1]->id, 'amount' => 100]],
+            'date' => '2026-10-07',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('invoices', [
+            'customer_id' => $customer->id,
+            'bill_number' => 'TT009',
+        ]);
+    }
+
     public function test_legacy_bill_numbers_are_converted_to_the_new_format()
     {
         $user = User::factory()->create();

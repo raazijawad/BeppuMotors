@@ -77,22 +77,10 @@ class CustomerController extends Controller
 
         $saleId = (string) Str::uuid();
 
-        [$prefix, $startNumber, $width] = BillNumber::parse($customer->bill_prefix);
-
-        $maxNumber = 0;
         $existingNumbers = $customer->invoices()
             ->whereNotNull('bill_number')
             ->pluck('bill_number');
-
-        foreach ($existingNumbers as $existingNumber) {
-            if (str_starts_with($existingNumber, $prefix) && preg_match('/(\d+)$/', $existingNumber, $m)) {
-                $maxNumber = max($maxNumber, (int) $m[1]);
-            }
-        }
-
-        $next = $maxNumber > 0 ? max($startNumber, $maxNumber + 1) : $startNumber;
-
-        $billNumber = BillNumber::format($prefix, $width, $next);
+        $billNumber = BillNumber::next($customer->bill_prefix, $existingNumbers);
 
         foreach ($validated['lines'] as $line) {
             $customer->invoices()->create([
